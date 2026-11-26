@@ -181,6 +181,10 @@ Source: FiveThirtyEight, "How Our WNBA Predictions Work" ([archived copy](https:
 
 **NFL overlap rule (Nov 14).** A WNBA broadcast overlaps the NFL when the windows touch. NFL window: kickoff to kickoff + 3h15m ([SI](https://www.si.com/nfl/how-long-is-the-super-bowl-on-average-running-the-numbers), about 3h12m; [The Ringer](https://www.theringer.com/nfl/2024/9/5/24236291/nfl-2024-season-broadcast-windows-expansion-philadelphia-eagles-green-bay-packers-brazil), 3h15m). WNBA window: tip-off to tip-off + 2h ([MasterClass](https://www.masterclass.com/articles/how-long-are-basketball-games), 2 to 2.5h). Columns: has_nfl_overlap, nfl_games_overlapping. Robustness: WNBA window 2.5h.
 
+## Analysis scope (Nov 17, 2026)
+
+**Main model: ABC, CBS, ESPN and ESPN2 (81 rated games).** Most of their games have a published number (2024: 48 of 54; 2025: 33 of 58). ION (23 of 93) and NBA TV (19 of 77, none in 2025) are mostly unrated, and their rated games are likely the biggest ones, so their network effects would be overstated. CBS Sports Network has no rated games. Robustness: all networks (123 rated games). Research question 3 compares the four main networks only; ION and NBA TV are reported from the robustness model as likely overstated.
+
 ## Open items
 
 | # | Item | Status |
