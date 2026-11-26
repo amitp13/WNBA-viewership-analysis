@@ -51,7 +51,42 @@ Women's sports in general get far less attention from both media and researchers
 
 ## 3. Methodology
 
-*Coming soon.*
+### Data
+
+| Source | What it gives |
+|---|---|
+| [wehoop](https://github.com/sportsdataverse/wehoop) (ESPN data) | Schedule, tip-off times, network, box scores |
+| FiveThirtyEight WNBA Elo ([method](https://web.archive.org/web/2022/https://fivethirtyeight.com/methodology/how-our-wnba-predictions-work/)) | Game-by-game team ratings through 2022 |
+| [nflverse](https://github.com/nflverse/nfldata) | NFL schedule and kickoff times |
+| `seeds/telecasts.csv` (hand built) | Viewers per national telecast, one source link per row (ESPN Press Room, Sports Media Watch, Front Office Sports) |
+
+No public dataset gives per-game WNBA viewership, so the viewership table was built by hand. A game with no published number stays in the table with a blank, so coverage can be measured.
+
+### Pipeline
+
+Raw files load into Snowflake unchanged. dbt cleans them (staging), builds star availability, Elo and NFL overlap (intermediate), and produces one fact table, `fct_telecasts`, with one row per national telecast, plus game, team, network and date dimensions. dbt tests check that every telecast matches exactly one game, that viewer counts are positive and that the Elo model reproduces FiveThirtyEight's ratings. MetricFlow defines the headline metrics (average viewers, coverage, star lift, season growth), and GitHub Actions runs the tests on every push. The regression runs in Python (statsmodels) on the exported fact table.
+
+### Key decisions
+
+Full log in [docs/decisions.md](docs/decisions.md).
+
+**Scope.** 305 national TV games (147 in 2024, 158 in 2025), of which 123 have a published audience. The main model uses the 81 rated games on ABC, CBS, ESPN and ESPN2, the networks where most games have a number (48 of 54 in 2024, 33 of 58 in 2025). ION and NBA TV are mostly unrated, and the games that do get a number are likely their biggest, so they are only used in a robustness check. All results describe games with published ratings.
+
+**Star rule.** Set before looking at any viewership, and the same for every player. A superstar is in the top 2% of the final All-Star fan vote (the top 3 each season), following the cutoff in [Brandes, Franck and Nüesch (2008)](https://doi.org/10.1177/1527002507302026). A star is on the previous season's All-WNBA First Team and is not a superstar. Popularity and performance get separate tiers because star power has both parts ([Grimshaw and Larson, 2021](https://doi.org/10.1177/1527002520959127)). A player who has no box score row for a team game counts as not playing.
+
+**Elo.** FiveThirtyEight's file ends with the 2022 season, so I extended it through 2025 with their published method (K-factor 28, 80 points for home court, ratings pulled halfway back to 1500 between seasons). To check it, the model replays 2022 from end-of-2021 ratings and matches FiveThirtyEight's published 2022 ratings to within about 2e-11 Elo points. Each game gets two measures: strength (the average pregame Elo of the two teams) and gap (how far apart they are).
+
+**NFL overlap.** A WNBA telecast overlaps the NFL when the two broadcast windows touch: NFL kickoff plus 3 hours 15 minutes, WNBA tip-off plus 2 hours. Only September and October games can overlap, and Saturday games never do because there were no Saturday NFL games in those months.
+
+**Measurement change.** Nielsen made Big Data + Panel its official number on [Sept 1, 2025](https://www.nielsen.com/news-center/2025/nielsen-begins-updated-era-of-tv-ratings-with-big-data-panel-for-this-falls-tv-season), partway through the 2025 season, not between seasons. Each viewer number is recorded exactly as reported and tagged with its measurement, so the model gets a measurement flag on top of the season effect. In practice the flag is hard to separate from 2025 playoffs: 16 of the 17 Big Data + Panel games in the main model are 2025 playoff games.
+
+### Model
+
+Ordinary least squares on log(viewers), so each effect reads as a percent change in viewers, with robust (HC1) standard errors. Controls: season, measurement flag, number of superstars and stars playing, Elo strength and gap (per 100 points), network (ESPN as the baseline), prime time (tip-off 7 pm ET or later), NFL overlap and playoff. There is no separate weekend flag, because every weekday game in the main model is in prime time, so the two flags would measure the same thing.
+
+Four robustness checks rerun the model with all networks (123 games), without the 7 games sourced from reporters or unattributed roundups (74 games), with the superstar tier widened to the fan vote top 5, and with a 2.5 hour WNBA window for NFL overlap.
+
+A separate same-matchup test looks only at matchups seen both with every superstar playing and with one out (5 matchups, 33 games). It compares each matchup with itself, controlling for season, playoff and NFL overlap.
 
 ## 4. Results
 
