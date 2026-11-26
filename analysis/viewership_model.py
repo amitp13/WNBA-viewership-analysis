@@ -111,6 +111,26 @@ def compare(runs: dict) -> pd.DataFrame:
         for name, r in runs.items()
     }).fillna("")
 
+SAME_MATCHUP_FORMULA = (
+    "log_viewers ~ superstar_out + C(matchup)"
+    " + C(season) + is_playoff + has_nfl_overlap"
+)
+
+
+def same_matchup(df: pd.DataFrame) -> pd.DataFrame:
+    """Matchups seen both with every superstar playing and with one out.
+
+    matchup = the two teams in alphabetical order, so home and away count as
+    the same matchup. superstar_out = at least one superstar on either team
+    did not play.
+    """
+    df = df.copy()
+    df["matchup"] = [
+        "-".join(sorted(pair)) for pair in zip(df["home_team"], df["away_team"])
+    ]
+    df["superstar_out"] = (df["superstars_out"] > 0).astype(int)
+    seen_both = df.groupby("matchup")["superstar_out"].nunique() == 2
+    return df[df["matchup"].isin(seen_both[seen_both].index)]
 
 if __name__ == "__main__":
     telecasts = load_telecasts()
@@ -136,3 +156,14 @@ if __name__ == "__main__":
     print("\n=== Robustness: percent change in viewers (p-value) ===")
     print("Rows: " + ", ".join(f"{k} {int(r.nobs)}" for k, r in runs.items()))
     print(compare(runs).to_string())
+
+    # Same matchup with and without a superstar (research question 1).
+    pairs = same_matchup(main)
+    print("\n=== Same matchup: average viewers, all superstars playing vs one out ===")
+    print(pairs.pivot_table(index="matchup", columns="superstar_out",
+                            values="viewers", aggfunc=["count", "mean"])
+          .round(0).to_string())
+    pair_result = fit(pairs, SAME_MATCHUP_FORMULA)
+    print(f"Rows: {int(pair_result.nobs)}  "
+          "(matchup fixed effects + season + playoff + NFL overlap)")
+    print(effects_table(pair_result).loc[["superstar_out"]].to_string())
