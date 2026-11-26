@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<!-- Template for docs/index.html. Edit this file, then run
+     python analysis/build_page.py to rebuild the page with fresh data. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Factors Driving WNBA Viewership</title>
+<style>
+  :root {
+    --surface: #ffffff; --surface-2: #f6f6f6; --text: #191919; --text-2: #666666;
+    --grid: #e6e6e6; --axis: #9c9c9c; --blue: #257de0; --gray: #9c9c9c;
+    --border: #e0e0e0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --surface: #191919; --surface-2: #222222; --text: #f2f2f2; --text-2: #a8a8a8;
+      --grid: #2e2e2e; --axis: #6b6b6b; --blue: #338ced; --gray: #7a7a7a;
+      --border: #333333;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--surface); color: var(--text);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 28px; margin: 0 0 8px; }
+  h2 { font-size: 19px; margin: 40px 0 4px; }
+  .lede { color: var(--text-2); margin: 0 0 24px; max-width: 720px; }
+  .note { color: var(--text-2); font-size: 13px; margin: 4px 0 12px; }
+  a { color: var(--blue); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .tile { background: var(--surface-2); border-radius: 8px; padding: 14px 16px; }
+  .tile .v { font-size: 26px; font-weight: 600; }
+  .tile .k { color: var(--text-2); font-size: 13px; }
+  .filters { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin: 8px 0 4px; }
+  .filters label { color: var(--text-2); font-size: 13px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; margin-left: 6px; }
+  .seg button { background: none; border: 0; color: var(--text); padding: 5px 11px; font: inherit; font-size: 13px; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button[aria-pressed="true"] { background: var(--text); color: var(--surface); }
+  svg { display: block; width: 100%; height: auto; overflow: visible; }
+  svg text { fill: var(--text-2); font-size: 12px; }
+  .tip { position: fixed; pointer-events: none; background: var(--text); color: var(--surface);
+         font-size: 12px; padding: 6px 9px; border-radius: 6px; opacity: 0; transition: opacity .1s; max-width: 260px; z-index: 10; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--grid); }
+  th { color: var(--text-2); font-weight: 500; cursor: pointer; user-select: none; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .tablewrap { max-height: 420px; overflow: auto; border: 1px solid var(--grid); border-radius: 8px; }
+  footer { margin-top: 48px; color: var(--text-2); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Factors Driving WNBA Viewership</h1>
+  <p class="lede">What explains how many people watch a nationally televised WNBA game? A regression on
+    2024 and 2025 telecasts on ABC, CBS, ESPN and ESPN2, built on tested dbt models.
+    Full method and caveats in the <a href="https://github.com/amitp13/WNBA-viewership-analysis">project README</a>.</p>
+
+  <div class="tiles" id="tiles"></div>
+
+  <h2>What moves the audience</h2>
+  <p class="note">Percent change in viewers for each factor, holding the others constant, with 95% intervals.
+    Blue = statistically significant (p &lt; 0.05); gray = not distinguishable from zero.
+    The network effects are partly selection: networks put their biggest games on ABC.</p>
+  <svg id="effects" role="img" aria-label="Model effects chart"></svg>
+
+  <h2>Viewers by number of superstars playing</h2>
+  <p class="note">Each dot is one telecast; the black line is the median. Hover for the game. Raw numbers, no controls.</p>
+  <div class="filters">
+    <label>Season<span class="seg" data-filter="season"></span></label>
+    <label>Network<span class="seg" data-filter="network"></span></label>
+  </div>
+  <svg id="strip" role="img" aria-label="Viewers by superstars playing"></svg>
+
+  <h2>The games</h2>
+  <p class="note" id="tablenote"></p>
+  <div class="tablewrap"><table id="games"></table></div>
+
+  <footer>Built by Amit Phadke. Viewer numbers as published by each network or outlet, one source per game.
+    Data: wehoop (ESPN), FiveThirtyEight Elo (extended), nflverse, hand-built viewership table.</footer>
+</main>
+<div class="tip" id="tip"></div>
+
+<script>
+const EFFECTS = [{"label": "Each superstar playing", "pct": 57.7, "low": 46.9, "high": 69.4, "p": 0.0}, {"label": "ABC (vs ESPN)", "pct": 57.6, "low": 36.1, "high": 82.5, "p": 0.0}, {"label": "Playoff game", "pct": 49.6, "low": 16.6, "high": 91.9, "p": 0.002}, {"label": "CBS (vs ESPN)", "pct": 28.0, "low": 6.9, "high": 53.4, "p": 0.007}, {"label": "Each star playing", "pct": 22.9, "low": 9.3, "high": 38.1, "p": 0.001}, {"label": "Prime time (7 pm ET or later)", "pct": 22.2, "low": -5.2, "high": 57.5, "p": 0.122}, {"label": "2025 season (vs 2024)", "pct": 8.3, "low": -5.6, "high": 24.2, "p": 0.254}, {"label": "Nielsen Big Data + Panel", "pct": 1.9, "low": -14.6, "high": 21.7, "p": 0.832}, {"label": "Elo gap between teams (+100)", "pct": -9.7, "low": -17.0, "high": -1.8, "p": 0.017}, {"label": "Matchup strength (+100 Elo)", "pct": -10.5, "low": -19.8, "high": -0.1, "p": 0.049}, {"label": "ESPN2 (vs ESPN)", "pct": -32.1, "low": -46.7, "high": -13.5, "p": 0.002}, {"label": "NFL game on at the same time", "pct": -45.5, "low": -59.1, "high": -27.5, "p": 0.0}];
+const ROWS = [{"date": "2024-05-14", "season": 2024, "home": "sun", "away": "fever", "network": "ESPN2", "viewers": 2100000, "superstars": 2, "stars": 1, "playoff": false, "nfl": false, "source": "https://espnpressroom.com/press-release/the-2024-wnba-season-delivers-record-viewership-across-espn-platforms/"}, {"date": "2024-05-14", "season": 2024, "home": "aces", "away": "mercury", "network": "ESPN2", "viewers": 464000, "superstars": 1, "stars": 0, "playoff": false, "nfl": false, "source": "https://www.sportsmediawatch.com/2024/05/caitlin-clark-debut-ratings-largest-wnba-audience-23-years/"}, {"date": "2024-05-18", "season": 2024, "home": "liberty", "away": "fever", "network": "ABC", "viewers": 1700000, "superstars": 2, "stars": 1, "playoff": false, "nfl": false, "source": "https://espnpressroom.com/press-release/the-2024-wnba-season-delivers-record-viewership-across-espn-platforms/"}, {"date": "2024-05-18", "season": 2024, "home": "aces", "away": "sparks", "network": "ABC", "viewers": 1340000, "superstars": 1, "stars": 0, "playoff": false, "nfl": false, "source": "https://www.sportsmediawatch.com/2024/05/caitlin-clark-wnba-ratings-indiana-fever-liberty-abc-viewership-aces-sparks/"}, {"date": "2024-05-20", "season": 2024, "home": "fever", "away": "sun", "network": "ESPN", "viewers": 1560000, "superstars": 2, "stars": 1, "playoff": false, "nfl": false, "source": "https://www.sportsmediawatch.com/2024/05/caitlin-clark-wnba-ratings-indiana-fever-liberty-abc-viewership-aces-sparks/"}, {"date": "2024-05-25", "season": 2024, "home": "lynx", "away": "liberty", "network": "CBS", "viewers": 704000, "superstars": 0, "stars": 2, "playoff": false, "nfl": false, "source": "https://www.sportsmediawatch.com/2024/05/caitlin-clark-ratings-ion-nba-tv-record-viewership-wnba-cbs-lynx-liberty/"}, {"date": "2024-06-01", "season": 2024, "home": "fever", "away": "sky", "network": "ESPN", "viewers": 1530000, "superstars": 2, "stars": 0, "playoff": false, "nfl": false, "source": "https://www.sportsmediawatch.com/2024/06/caitlin-clark-angel-reese-ratings-fever-sky-viewership-espn/"}, {"date": "2024-06-08", "season": 2024, "home": "sun", "away": "liberty", "network": "ABC", "viewers": 962000, "superstars": 0, "stars": 2, "playoff": false, "nfl": false, "source": "https://www.sportsmediawatch.com/2024/06/caitlin-clark-effect-ratings-wnba-setting-records-lifting-rest-league/"}, {"date": "2024-06-15", "season": 2024, "home": "aces", "away": "liberty", "network": "ABC", "viewers": 996000, "superstars": 1, "stars": 1, "playoff": false, "nfl": false, "source": "https://www.sportsmediawatch.com/2024/06/caitlin-clark-angel-reese-ratings-most-watched-wnba-game-23-years/"}, {"date": "2024-06-16", "season": 2024, "home": "mercury", "away": "storm", "network": "ABC", "viewers": 757000, "superstars": 0, "stars": 0, "playoff": false, "nfl": false, "source": "https://www.sportsmediawatch.com/2024/06/caitlin-clark-angel-reese-ratings-most-watched-wnba-game-23-years/"}, {"date": "2024-06-16", "season": 2024, "home": "fever", "away": "sky", "network": "CBS", "viewers": 2250000, "superstars": 2, "stars": 0, "playoff": false, "nfl": false, "source": "https://www.sportsmediawatch.com/2024/06/caitlin-clark-angel-reese-ratings-most-watched-wnba-game-23-years/"}, {"date": "2024-06-23", "season": 2024, "home": "sky", "away": "fever", "network": "ESPN", "viewers": 2300000, "superstars": 2, "stars": 0, "playoff": false, "nfl": false, "source": "https://espnpressroom.com/press-release/the-2024-wnba-season-delivers-record-viewership-across-espn-platforms/"}, {"date": "2024-06-30", "season": 2024, "home": "liberty", "away": "dream", "network": "ESPN", "viewers": 586000, "superstars": 0, "stars": 1, "playoff": false, "nfl": false, "source": "https://www.sportsmediawatch.com/2024/07/wnba-ratings-caitlin-clark-diana-taurasi-fever-mercury-viewership-espn/"}, {"date": "2024-06-30", "season": 2024, "home": "mercury", "away": "fever", "network": "ESPN", "viewers": 1930000, "superstars": 2, "stars": 0, "playoff": false, "nfl": false, "source": "https://www.sportsmediawatch.com/2024/07/wnba-ratings-caitlin-clark-diana-taurasi-fever-mercury-viewership-espn/"}, {"date": "2024-07-02", "season": 2024, "home": "aces", "away": "fever", "network": "ESPN", "viewers": 1450000, "superstars": 3, "stars": 0, "playoff": false, "nfl": false, "source": "https://www.sportsmediawatch.com/2024/07/fever-aces-ratings-wnba-caitlin-clark-uefa-euro-2024-viewership-nascar-f1-mlb-ufc/"}, {"date": "2024-07-06", "season": 2024, "home": "fever", "away": "liberty", "network": "CBS", "viewers": 1870000, "superstars": 2, "stars": 1, "playoff": false, "nfl": false, "source": "https://www.sportsmediawatch.com/2024/07/caitlin-clark-effect-wnba-ratings-ad-revenue-rising/"}, {"date": "2024-07-13", "season": 2024, "home": "sky", "away": "liberty", "network": "ABC", "viewers": 961000, "superstars": 0, "stars": 0, "playoff": false, "nfl": false, "source": "https://www.sportsmediawatch.com/2024/07/wnba-ratings-caitlin-clark-effect-million-viewer-audiences/"}, {"date": "2024-07-13", "season": 2024, "home": "wings", "away": "sparks", "network": "CBS", "viewers": 676000, "superstars": 0, "stars": 0, "playoff": false, "nfl": false, "source": "https://www.sportsmediawatch.com/2024/07/wnba-ratings-caitlin-clark-effect-million-viewer-audiences/"}, {"date": "2024-07-14", "season": 2024, "home": "sun", "away": "mercury", "network": "ABC", "viewers": 1020000, "superstars": 0, "stars": 1, "playoff": false, "nfl": false, "source": "https://www.sportsmediawatch.com/2024/07/wnba-ratings-caitlin-clark-effect-million-viewer-audiences/"}, {"date": "2024-07-14", "season": 2024, "home": "lynx", "away": "fever", "network": "ESPN", "viewers": 1570000, "superstars": 2, "stars": 0, "playoff": false, "nfl": false, "source": "https://www.sportsmediawatch.com/2024/07/wnba-ratings-caitlin-clark-effect-million-viewer-audiences/"}, {"date": "2024-07-17", "season": 2024, "home": "wings", "away": "fever", "network": "ESPN", "viewers": 1700000, "superstars": 2, "stars": 0, "playoff": false, "nfl": false, "source": "https://www.sportsmediawatch.com/2024/07/caitlin-clark-ratings-16th-million-viewer-audience-new-wnba-record/"}, {"date": "2024-08-17", "season": 2024, "home": "mystics", "away": "lynx", "network": "CBS", "viewers": 577000, "superstars": 0, "stars": 1, "playoff": false, "nfl": false, "source": "https://www.sportsmediawatch.com/2024/08/caitlin-clark-ratings-wnba-return-olympic-break-viewership/"}, {"date": "2024-08-17", "season": 2024, "home": "aces", "away": "liberty", "network": "CBS", "viewers": 874000, "superstars": 1, "stars": 1, "playoff": false, "nfl": false, "source": "https://www.sportsmediawatch.com/2024/08/caitlin-clark-ratings-wnba-return-olympic-break-viewership/"}, {"date": "2024-08-18", "season": 2024, "home": "fever", "away": "storm", "network": "ABC", "viewers": 2200000, "superstars": 2, "stars": 0, "playoff": false, "nfl": false, "source": "https://espnpressroom.com/press-release/the-2024-wnba-season-delivers-record-viewership-across-espn-platforms/"}, {"date": "2024-08-25", "season": 2024, "home": "sky", "away": "aces", "network": "CBS", "viewers": 1220000, "superstars": 1, "stars": 0, "playoff": false, "nfl": false, "source": "https://www.sportsmediawatch.com/2024/08/wnba-ratings-aces-sky-million-viewers-caitlin-clark-fever-lynx-nba-tv-record/"}, {"date": "2024-09-08", "season": 2024, "home": "liberty", "away": "aces", "network": "ESPN", "viewers": 277000, "superstars": 0, "stars": 1, "playoff": false, "nfl": true, "source": "https://www.sportsmediawatch.com/2024/09/caitlin-clark-ratings-fever-aces-record-nba-tv/"}, {"date": "2024-09-22", "season": 2024, "home": "liberty", "away": "dream", "network": "ESPN", "viewers": 410000, "superstars": 0, "stars": 1, "playoff": true, "nfl": true, "source": "https://www.sportsmediawatch.com/2024/09/caitlin-clark-ratings-playoff-debut-abc/"}, {"date": "2024-09-22", "season": 2024, "home": "sun", "away": "fever", "network": "ABC", "viewers": 1800000, "superstars": 2, "stars": 1, "playoff": true, "nfl": true, "source": "https://espnpressroom.com/press-release/the-2024-wnba-season-delivers-record-viewership-across-espn-platforms/"}, {"date": "2024-09-22", "season": 2024, "home": "lynx", "away": "mercury", "network": "ESPN", "viewers": 403000, "superstars": 0, "stars": 1, "playoff": true, "nfl": true, "source": "https://www.sportsmediawatch.com/2024/09/caitlin-clark-ratings-playoff-debut-abc/"}, {"date": "2024-09-22", "season": 2024, "home": "aces", "away": "storm", "network": "ESPN", "viewers": 461000, "superstars": 1, "stars": 0, "playoff": true, "nfl": true, "source": "https://www.sportsmediawatch.com/2024/09/caitlin-clark-ratings-playoff-debut-abc/"}, {"date": "2024-09-24", "season": 2024, "home": "aces", "away": "storm", "network": "ESPN", "viewers": 988000, "superstars": 1, "stars": 0, "playoff": true, "nfl": false, "source": "https://www.sportsmediawatch.com/2024/09/wnba-ratings-most-watched-non-clark-playoff-game-20-years/"}, {"date": "2024-09-24", "season": 2024, "home": "liberty", "away": "dream", "network": "ESPN", "viewers": 863000, "superstars": 0, "stars": 1, "playoff": true, "nfl": false, "source": "https://www.sportsmediawatch.com/2024/09/wnba-ratings-most-watched-non-clark-playoff-game-20-years/"}, {"date": "2024-09-25", "season": 2024, "home": "sun", "away": "fever", "network": "ESPN", "viewers": 2540000, "superstars": 2, "stars": 1, "playoff": true, "nfl": false, "source": "https://www.sportsmediawatch.com/2024/09/caitlin-clark-wnba-ratings-records-final-game-season/"}, {"date": "2024-09-25", "season": 2024, "home": "lynx", "away": "mercury", "network": "ESPN", "viewers": 1220000, "superstars": 0, "stars": 1, "playoff": true, "nfl": false, "source": "https://www.sportsmediawatch.com/2024/09/caitlin-clark-wnba-ratings-records-final-game-season/"}, {"date": "2024-09-29", "season": 2024, "home": "liberty", "away": "aces", "network": "ABC", "viewers": 929000, "superstars": 1, "stars": 1, "playoff": true, "nfl": true, "source": "https://www.sportsmediawatch.com/2024/10/wnba-ratings-still-rising-post-caitlin-clark-semifinals/"}, {"date": "2024-09-29", "season": 2024, "home": "lynx", "away": "sun", "network": "ESPN", "viewers": 654000, "superstars": 0, "stars": 2, "playoff": true, "nfl": true, "source": "https://www.sportsmediawatch.com/2024/10/wnba-ratings-still-rising-post-caitlin-clark-semifinals/"}, {"date": "2024-10-01", "season": 2024, "home": "liberty", "away": "aces", "network": "ESPN2", "viewers": 969000, "superstars": 1, "stars": 1, "playoff": true, "nfl": false, "source": "https://espnpressroom.com/press-release/the-2024-wnba-season-delivers-record-viewership-across-espn-platforms/"}, {"date": "2024-10-01", "season": 2024, "home": "lynx", "away": "sun", "network": "ESPN2", "viewers": 668000, "superstars": 0, "stars": 2, "playoff": true, "nfl": false, "source": "https://www.sportsmediawatch.com/2025/09/wnba-playoff-viewership-highs-fever/"}, {"date": "2024-10-04", "season": 2024, "home": "sun", "away": "lynx", "network": "ESPN2", "viewers": 885000, "superstars": 0, "stars": 2, "playoff": true, "nfl": false, "source": "https://www.sportsmediawatch.com/2024/10/wnba-playoff-ratings-viewership-strong-entering-finals/"}, {"date": "2024-10-04", "season": 2024, "home": "aces", "away": "liberty", "network": "ESPN2", "viewers": 994000, "superstars": 1, "stars": 1, "playoff": true, "nfl": false, "source": "https://espnpressroom.com/press-release/the-2024-wnba-season-delivers-record-viewership-across-espn-platforms/"}, {"date": "2024-10-06", "season": 2024, "home": "sun", "away": "lynx", "network": "ESPN", "viewers": 538000, "superstars": 0, "stars": 2, "playoff": true, "nfl": true, "source": "https://www.sportsmediawatch.com/2024/10/wnba-playoff-ratings-viewership-strong-entering-finals/"}, {"date": "2024-10-06", "season": 2024, "home": "aces", "away": "liberty", "network": "ABC", "viewers": 979000, "superstars": 1, "stars": 1, "playoff": true, "nfl": true, "source": "https://www.sportsmediawatch.com/2024/10/wnba-playoff-ratings-viewership-strong-entering-finals/"}, {"date": "2024-10-08", "season": 2024, "home": "lynx", "away": "sun", "network": "ESPN2", "viewers": 984000, "superstars": 0, "stars": 2, "playoff": true, "nfl": false, "source": "https://espnpressroom.com/press-release/the-2024-wnba-season-delivers-record-viewership-across-espn-platforms/"}, {"date": "2024-10-10", "season": 2024, "home": "liberty", "away": "lynx", "network": "ESPN", "viewers": 1140000, "superstars": 0, "stars": 2, "playoff": true, "nfl": true, "source": "https://www.sportsmediawatch.com/2024/10/wnba-finals-most-watched-game-21-years-lynx-liberty-opener/"}, {"date": "2024-10-13", "season": 2024, "home": "liberty", "away": "lynx", "network": "ABC", "viewers": 1300000, "superstars": 0, "stars": 2, "playoff": true, "nfl": true, "source": "https://espnpressroom.com/press-release/most-viewed-wnba-finals-game-on-abc-ever/"}, {"date": "2024-10-16", "season": 2024, "home": "lynx", "away": "liberty", "network": "ESPN", "viewers": 1390000, "superstars": 0, "stars": 2, "playoff": true, "nfl": false, "source": "https://www.sportsmediawatch.com/2024/10/wnba-finals-game-three-most-watched-23-years/"}, {"date": "2024-10-18", "season": 2024, "home": "lynx", "away": "liberty", "network": "ESPN", "viewers": 1670000, "superstars": 0, "stars": 2, "playoff": true, "nfl": false, "source": "https://www.sportsmediawatch.com/2024/10/wnba-finals-game-4-most-watched-since-2000-lynx-liberty/"}, {"date": "2024-10-20", "season": 2024, "home": "liberty", "away": "lynx", "network": "ESPN", "viewers": 2150000, "superstars": 0, "stars": 2, "playoff": true, "nfl": true, "source": "https://www.sportsmediawatch.com/2024/10/liberty-lynx-game-5-most-watched-wnba-finals-game-since-1999/"}, {"date": "2025-05-17", "season": 2025, "home": "liberty", "away": "aces", "network": "ABC", "viewers": 1300000, "superstars": 0, "stars": 2, "playoff": false, "nfl": false, "source": "https://www.sportsmediawatch.com/2025/05/fever-sky-viewership-milestone-wnba-regular-season-clark-reese/"}, {"date": "2025-05-17", "season": 2025, "home": "fever", "away": "sky", "network": "ABC", "viewers": 2700000, "superstars": 2, "stars": 0, "playoff": false, "nfl": false, "source": "https://espnpressroom.com/press-release/espn-networks-deliver-most-watched-wnba-regular-season-ever/"}, {"date": "2025-05-24", "season": 2025, "home": "fever", "away": "liberty", "network": "CBS", "viewers": 2220000, "superstars": 2, "stars": 1, "playoff": false, "nfl": false, "source": "https://www.sportsmediawatch.com/2025/06/fever-sky-ratings-cbs-top-ten-audience-despite-clark-absence/"}, {"date": "2025-06-07", "season": 2025, "home": "sky", "away": "fever", "network": "CBS", "viewers": 1920000, "superstars": 1, "stars": 0, "playoff": false, "nfl": false, "source": "https://www.sportsmediawatch.com/2025/06/fever-sky-ratings-cbs-top-ten-audience-despite-clark-absence/"}, {"date": "2025-06-14", "season": 2025, "home": "fever", "away": "liberty", "network": "ABC", "viewers": 2200000, "superstars": 2, "stars": 1, "playoff": false, "nfl": false, "source": "https://frontofficesports.com/caitlin-clark-effect-back-in-full-as-fever-liberty-draws-2-2-million-viewers/"}, {"date": "2025-06-22", "season": 2025, "home": "aces", "away": "fever", "network": "ESPN", "viewers": 1700000, "superstars": 2, "stars": 1, "playoff": false, "nfl": false, "source": "https://frontofficesports.com/fever-vs-aces-draws-5th-largest-tv-audience-of-2025-wnba-season/"}, {"date": "2025-07-08", "season": 2025, "home": "liberty", "away": "aces", "network": "ESPN", "viewers": 701000, "superstars": 0, "stars": 2, "playoff": false, "nfl": false, "source": "https://awfulannouncing.com/wnba/aces-liberty-espn-matchup-most-viewers-1999.html"}, {"date": "2025-07-12", "season": 2025, "home": "aces", "away": "valkyries", "network": "CBS", "viewers": 987000, "superstars": 0, "stars": 1, "playoff": false, "nfl": false, "source": "https://www.sportsmediawatch.com/2025/07/wnba-all-star-game-viewership-down-still-second-best/"}, {"date": "2025-07-13", "season": 2025, "home": "fever", "away": "wings", "network": "ABC", "viewers": 2100000, "superstars": 2, "stars": 0, "playoff": false, "nfl": false, "source": "https://www.sportsmediawatch.com/2025/08/abc-wnba-most-watched-season-caitlin-clark/"}, {"date": "2025-07-15", "season": 2025, "home": "sun", "away": "fever", "network": "ESPN", "viewers": 1700000, "superstars": 2, "stars": 0, "playoff": false, "nfl": false, "source": "https://www.sportsvideo.org/2025/07/18/ratings-roundupwimbledon-is-most-watched-tennis-telecast-of-the-year-most-watched-wimbledon-in-six-years/"}, {"date": "2025-07-27", "season": 2025, "home": "sky", "away": "fever", "network": "ABC", "viewers": 1470000, "superstars": 1, "stars": 0, "playoff": false, "nfl": false, "source": "https://frontofficesports.com/fever-sky-viewership-dips-as-clark-reese-absences-take-toll/"}, {"date": "2025-07-28", "season": 2025, "home": "wings", "away": "liberty", "network": "ESPN", "viewers": 702000, "superstars": 0, "stars": 0, "playoff": false, "nfl": false, "source": "https://awfulannouncing.com/espn/liberty-lynx-wnba-finals-rematch-ratings.html"}, {"date": "2025-07-30", "season": 2025, "home": "lynx", "away": "liberty", "network": "ESPN", "viewers": 788000, "superstars": 1, "stars": 0, "playoff": false, "nfl": false, "source": "https://awfulannouncing.com/espn/liberty-lynx-wnba-finals-rematch-ratings.html"}, {"date": "2025-08-03", "season": 2025, "home": "storm", "away": "fever", "network": "ABC", "viewers": 1600000, "superstars": 1, "stars": 0, "playoff": false, "nfl": false, "source": "https://www.sportsvideo.org/2025/08/07/ratings-roundup-espn-sunday-night-baseball-up-72-for-comparable-games-with-2-million-viewers/"}, {"date": "2025-08-09", "season": 2025, "home": "fever", "away": "sky", "network": "CBS", "viewers": 1310000, "superstars": 1, "stars": 0, "playoff": false, "nfl": false, "source": "https://frontofficesports.com/fever-sky-viewership-dips-as-clark-reese-absences-take-toll/"}, {"date": "2025-08-16", "season": 2025, "home": "lynx", "away": "liberty", "network": "CBS", "viewers": 793000, "superstars": 0, "stars": 0, "playoff": false, "nfl": false, "source": "https://www.sportsmediawatch.com/2025/08/abc-wnba-most-watched-season-caitlin-clark/"}, {"date": "2025-08-17", "season": 2025, "home": "aces", "away": "wings", "network": "ABC", "viewers": 976000, "superstars": 0, "stars": 1, "playoff": false, "nfl": false, "source": "https://www.sportsmediawatch.com/2025/08/abc-wnba-most-watched-season-caitlin-clark/"}, {"date": "2025-09-14", "season": 2025, "home": "lynx", "away": "valkyries", "network": "ESPN", "viewers": 680000, "superstars": 1, "stars": 0, "playoff": true, "nfl": true, "source": "https://frontofficesports.com/fever-ratings-fall-without-clark-but-rest-of-wnba-game-1s-surge/"}, {"date": "2025-09-14", "season": 2025, "home": "dream", "away": "fever", "network": "ABC", "viewers": 951000, "superstars": 1, "stars": 0, "playoff": true, "nfl": true, "source": "https://frontofficesports.com/fever-ratings-fall-without-clark-but-rest-of-wnba-game-1s-surge/"}, {"date": "2025-09-14", "season": 2025, "home": "mercury", "away": "liberty", "network": "ESPN", "viewers": 481000, "superstars": 0, "stars": 2, "playoff": true, "nfl": true, "source": "https://frontofficesports.com/fever-ratings-fall-without-clark-but-rest-of-wnba-game-1s-surge/"}, {"date": "2025-09-14", "season": 2025, "home": "aces", "away": "storm", "network": "ESPN", "viewers": 476000, "superstars": 0, "stars": 1, "playoff": true, "nfl": true, "source": "https://frontofficesports.com/fever-ratings-fall-without-clark-but-rest-of-wnba-game-1s-surge/"}, {"date": "2025-09-16", "season": 2025, "home": "fever", "away": "dream", "network": "ESPN", "viewers": 1500000, "superstars": 1, "stars": 0, "playoff": true, "nfl": false, "source": "https://frontofficesports.com/fever-upset-of-dream-brings-ratings-boost-to-wnba-semis/"}, {"date": "2025-09-16", "season": 2025, "home": "storm", "away": "aces", "network": "ESPN", "viewers": 1100000, "superstars": 0, "stars": 1, "playoff": true, "nfl": false, "source": "https://awfulannouncing.com/wnba/2025-playoffs-first-round-second-most-watched-ever.html"}, {"date": "2025-09-21", "season": 2025, "home": "lynx", "away": "mercury", "network": "ESPN", "viewers": 716000, "superstars": 1, "stars": 1, "playoff": true, "nfl": true, "source": "https://www.sportsmediawatch.com/2025/09/wnba-playoff-viewership-highs-fever/"}, {"date": "2025-09-21", "season": 2025, "home": "aces", "away": "fever", "network": "ABC", "viewers": 1400000, "superstars": 1, "stars": 1, "playoff": true, "nfl": true, "source": "https://www.sportsmediawatch.com/2025/09/wnba-playoff-viewership-highs-fever/"}, {"date": "2025-09-23", "season": 2025, "home": "aces", "away": "fever", "network": "ESPN", "viewers": 1700000, "superstars": 1, "stars": 1, "playoff": true, "nfl": false, "source": "https://www.sportsmediawatch.com/2025/09/wnba-playoff-viewership-highs-fever/"}, {"date": "2025-09-26", "season": 2025, "home": "fever", "away": "aces", "network": "ESPN2", "viewers": 1400000, "superstars": 1, "stars": 1, "playoff": true, "nfl": false, "source": "https://www.si.com/wnba/fever/news/sophie-cunningham-flexes-indiana-fever-s-wnba-playoff-ratings-role-01k7m5rw5b1v"}, {"date": "2025-09-28", "season": 2025, "home": "fever", "away": "aces", "network": "ABC", "viewers": 1400000, "superstars": 1, "stars": 1, "playoff": true, "nfl": true, "source": "https://www.si.com/wnba/fever/news/sophie-cunningham-flexes-indiana-fever-s-wnba-playoff-ratings-role-01k7m5rw5b1v"}, {"date": "2025-09-30", "season": 2025, "home": "aces", "away": "fever", "network": "ESPN2", "viewers": 1830000, "superstars": 1, "stars": 1, "playoff": true, "nfl": false, "source": "https://www.sportsmediawatch.com/2025/10/wnba-playoff-ratings-aces-fever-game-five-viewership/"}, {"date": "2025-10-03", "season": 2025, "home": "aces", "away": "mercury", "network": "ESPN", "viewers": 1900000, "superstars": 0, "stars": 2, "playoff": true, "nfl": false, "source": "https://sportsmediawatch.com/2025/10/wnba-finals-game-1-most-watched-since-1997/"}, {"date": "2025-10-05", "season": 2025, "home": "aces", "away": "mercury", "network": "ABC", "viewers": 1200000, "superstars": 0, "stars": 2, "playoff": true, "nfl": true, "source": "https://www.sportsmediawatch.com/2025/10/wnba-finals-most-watched-25-years-despite-game-2-3-decline/"}, {"date": "2025-10-08", "season": 2025, "home": "mercury", "away": "aces", "network": "ESPN", "viewers": 1300000, "superstars": 0, "stars": 2, "playoff": true, "nfl": false, "source": "https://www.sportsmediawatch.com/2025/10/wnba-finals-most-watched-25-years-despite-game-2-3-decline/"}, {"date": "2025-10-10", "season": 2025, "home": "mercury", "away": "aces", "network": "ESPN", "viewers": 1400000, "superstars": 0, "stars": 2, "playoff": true, "nfl": false, "source": "https://www.sportsmediawatch.com/2025/10/wnba-finals-viewership-down-sweep/"}];
+const SUMMARY = {"games": 81, "r2": 0.744, "median": 1220000};
+
+const NS = "http://www.w3.org/2000/svg";
+const fmtM = v => (v / 1e6).toFixed(2) + "M";
+const fmtPct = v => (v > 0 ? "+" : "") + v.toFixed(1) + "%";
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+function el(tag, attrs, parent) {
+  const n = document.createElementNS(NS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(n);
+  return n;
+}
+
+// Tooltip shared by both charts.
+const tip = document.getElementById("tip");
+function showTip(evt, html) {
+  tip.innerHTML = html; tip.style.opacity = 1;
+  const x = Math.min(evt.clientX + 14, window.innerWidth - tip.offsetWidth - 8);
+  tip.style.left = x + "px"; tip.style.top = (evt.clientY + 14) + "px";
+}
+function hideTip() { tip.style.opacity = 0; }
+
+// Stat tiles.
+const sup = EFFECTS.find(e => e.label.startsWith("Each superstar"));
+const nfl = EFFECTS.find(e => e.label.startsWith("NFL"));
+document.getElementById("tiles").innerHTML = [
+  [SUMMARY.games, "rated national telecasts"],
+  [fmtPct(sup.pct), "viewers per superstar playing"],
+  [fmtPct(nfl.pct), "when an NFL game is on"],
+  [SUMMARY.r2.toFixed(3), "R-squared, main model"],
+].map(([v, k]) => `<div class="tile"><div class="v">${v}</div><div class="k">${k}</div></div>`).join("");
+
+// Chart 1: effects with intervals.
+function drawEffects() {
+  const svg = document.getElementById("effects");
+  svg.innerHTML = "";
+  const W = 900, rowH = 34, top = 10, bottom = 36, left = 230, right = 70;
+  const H = top + EFFECTS.length * rowH + bottom;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const lo = -75, hi = 100;
+  const x = v => left + (v - lo) / (hi - lo) * (W - left - right);
+  for (let t = lo; t <= hi; t += 25) {
+    el("line", {x1: x(t), x2: x(t), y1: top, y2: H - bottom, stroke: "var(--grid)"}, svg);
+    el("text", {x: x(t), y: H - bottom + 18, "text-anchor": "middle"}, svg).textContent = t + "%";
+  }
+  el("line", {x1: x(0), x2: x(0), y1: top, y2: H - bottom, stroke: "var(--axis)"}, svg);
+  EFFECTS.forEach((e, i) => {
+    const y = top + i * rowH + rowH / 2;
+    const color = e.p < 0.05 ? "var(--blue)" : "var(--gray)";
+    el("text", {x: left - 12, y: y + 4, "text-anchor": "end"}, svg).textContent = e.label;
+    el("line", {x1: x(e.low), x2: x(e.high), y1: y, y2: y, stroke: color, "stroke-width": 2, "stroke-linecap": "round"}, svg);
+    el("circle", {cx: x(e.pct), cy: y, r: 5, fill: color, stroke: "var(--surface)", "stroke-width": 2}, svg);
+    const lab = el("text", {y: y + 4}, svg);
+    lab.textContent = fmtPct(e.pct);
+    if (e.pct >= 0) { lab.setAttribute("x", x(e.high) + 8); }
+    else { lab.setAttribute("x", x(e.low) - 8); lab.setAttribute("text-anchor", "end"); }
+    const hit = el("rect", {x: 0, y: y - rowH / 2, width: W, height: rowH, fill: "transparent"}, svg);
+    hit.addEventListener("mousemove", ev => showTip(ev,
+      `<b>${e.label}</b><br>${fmtPct(e.pct)} (95%: ${fmtPct(e.low)} to ${fmtPct(e.high)})<br>p = ${e.p.toFixed(3)}`));
+    hit.addEventListener("mouseleave", hideTip);
+  });
+}
+
+// Filters.
+const state = {season: "All", network: "All"};
+const options = {season: ["All", "2024", "2025"], network: ["All", "ABC", "CBS", "ESPN", "ESPN2"]};
+document.querySelectorAll(".seg").forEach(seg => {
+  const key = seg.dataset.filter;
+  options[key].forEach(opt => {
+    const b = document.createElement("button");
+    b.textContent = opt; b.setAttribute("aria-pressed", opt === state[key]);
+    b.addEventListener("click", () => {
+      state[key] = opt;
+      seg.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+      update();
+    });
+    seg.appendChild(b);
+  });
+});
+const filtered = () => ROWS.filter(r =>
+  (state.season === "All" || String(r.season) === state.season) &&
+  (state.network === "All" || r.network === state.network));
+
+// Chart 2: dot strip of viewers by superstars playing.
+function drawStrip(rows) {
+  const svg = document.getElementById("strip");
+  svg.innerHTML = "";
+  const W = 900, H = 300, top = 10, bottom = 40, left = 60, right = 20;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const groups = [0, 1, 2, 3];
+  const bandW = (W - left - right) / groups.length;
+  const yMax = 3e6;
+  const y = v => top + (1 - v / yMax) * (H - top - bottom);
+  for (let t = 0; t <= yMax; t += 5e5) {
+    el("line", {x1: left, x2: W - right, y1: y(t), y2: y(t), stroke: "var(--grid)"}, svg);
+    el("text", {x: left - 8, y: y(t) + 4, "text-anchor": "end"}, svg).textContent = (t / 1e6).toFixed(1) + "M";
+  }
+  groups.forEach((g, gi) => {
+    const cx = left + bandW * gi + bandW / 2;
+    const inGroup = rows.filter(r => r.superstars === g);
+    el("text", {x: cx, y: H - bottom + 20, "text-anchor": "middle"}, svg).textContent =
+      `${g} superstar${g === 1 ? "" : "s"} (${inGroup.length} game${inGroup.length === 1 ? "" : "s"})`;
+    if (inGroup.length) {
+      const med = inGroup.map(r => r.viewers).sort((a, b) => a - b)[Math.floor((inGroup.length - 1) / 2)];
+      el("line", {x1: cx - bandW * 0.3, x2: cx + bandW * 0.3, y1: y(med), y2: y(med), stroke: "var(--text)", "stroke-width": 2}, svg);
+    }
+    inGroup.forEach((r, i) => {
+      // Spread dots sideways by a fixed pattern so they don't stack.
+      const jitter = ((i * 37) % 21 - 10) / 10 * bandW * 0.25;
+      const c = el("circle", {cx: cx + jitter, cy: y(r.viewers), r: 5, fill: "var(--blue)",
+        "fill-opacity": 0.75, stroke: "var(--surface)", "stroke-width": 1.5}, svg);
+      c.addEventListener("mousemove", ev => showTip(ev,
+        `<b>${cap(r.away)} at ${cap(r.home)}</b><br>${r.date}, ${r.network}${r.playoff ? ", playoffs" : ""}` +
+        `<br>${fmtM(r.viewers)} viewers<br>${r.stars} star${r.stars === 1 ? "" : "s"} playing${r.nfl ? "<br>NFL game on at the same time" : ""}`));
+      c.addEventListener("mouseleave", hideTip);
+    });
+  });
+}
+
+// Table with a source link per game.
+let sortKey = "date", sortDir = 1;
+function drawTable(rows) {
+  const cols = [["date", "Date"], ["away", "Away"], ["home", "Home"], ["network", "Network"],
+                ["viewers", "Viewers", true], ["superstars", "Superstars", true], ["stars", "Stars", true],
+                ["playoff", "Playoff"], ["nfl", "NFL overlap"], ["source", "Source"]];
+  const sorted = [...rows].sort((a, b) => (a[sortKey] > b[sortKey] ? 1 : a[sortKey] < b[sortKey] ? -1 : 0) * sortDir);
+  const t = document.getElementById("games");
+  t.innerHTML = "<thead><tr>" + cols.map(([k, n, num]) =>
+    `<th data-k="${k}" class="${num ? "num" : ""}">${n}${k === sortKey ? (sortDir > 0 ? " ▲" : " ▼") : ""}</th>`).join("") +
+    "</tr></thead><tbody>" + sorted.map(r => "<tr>" + cols.map(([k, , num]) => {
+      let v = r[k];
+      if (k === "viewers") v = v.toLocaleString();
+      if (k === "home" || k === "away") v = cap(v);
+      if (k === "playoff" || k === "nfl") v = v ? "Yes" : "";
+      if (k === "source") v = v ? `<a href="${v}" target="_blank" rel="noopener">link</a>` : "";
+      return `<td class="${num ? "num" : ""}">${v}</td>`;
+    }).join("") + "</tr>").join("") + "</tbody>";
+  t.querySelectorAll("th").forEach(th => th.addEventListener("click", () => {
+    const k = th.dataset.k;
+    sortDir = k === sortKey ? -sortDir : 1; sortKey = k; drawTable(rows);
+  }));
+  const med = [...rows].map(r => r.viewers).sort((a, b) => a - b)[Math.floor((rows.length - 1) / 2)];
+  document.getElementById("tablenote").textContent =
+    `${rows.length} games shown` + (rows.length ? `, median ${fmtM(med)} viewers. Click a column to sort.` : ".");
+}
+
+function update() { const rows = filtered(); drawStrip(rows); drawTable(rows); }
+drawEffects();
+update();
+</script>
+</body>
+</html>

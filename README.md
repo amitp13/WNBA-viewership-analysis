@@ -4,7 +4,7 @@ An analytics engineering and research project that models national WNBA telecast
 
 **Headline finding:** Star availability drives national WNBA TV audiences more than anything else measured: each superstar playing adds about 58% to viewers, while an overlapping NFL broadcast cuts them by about 46%.
 
-**Status:** Analysis and write-up complete. Deliverable page in progress.
+**Status:** Complete.
 
 ---
 
@@ -152,7 +152,9 @@ Across 2024 and 2025 national telecasts, WNBA viewership is driven mainly by sta
 
 An interactive page that lets you explore the 81 main-model telecasts: filter by season, network and whether a superstar played, and see the model's effects next to the raw numbers.
 
-**Live page:** [link coming soon](#)
+**Live page:** [amitp13.github.io/WNBA-viewership-analysis](https://amitp13.github.io/WNBA-viewership-analysis/)
+
+The page is static: `analysis/build_page.py` fits the main model and writes the data and results into `docs/index.html`, which GitHub Pages serves.
 
 ## How to run it
 
@@ -164,6 +166,7 @@ source .venv/bin/activate          # Windows Git Bash: source .venv/Scripts/acti
 pip install -r requirements.txt
 python analysis/viewership_model.py   # main model, robustness, same-matchup test
 python analysis/charts.py             # rebuilds docs/figures/
+python analysis/build_page.py         # rebuilds docs/index.html
 ```
 
 `analysis/robustness_raw.py` (fan-vote top 5 and 2.5 hour NFL window checks) also needs the raw files in `data/raw/`, which are kept local.
@@ -183,6 +186,7 @@ python analysis/charts.py             # rebuilds docs/figures/
 ├── analysis/            regression, robustness checks, charts
 ├── data/exports/        fct_telecasts.csv (input to the analysis)
 ├── docs/
+│   ├── index.html       deliverable page (GitHub Pages)
 │   ├── decisions.md     every modeling decision, with sources
 │   ├── data_dictionary.md
 │   └── figures/         README charts
