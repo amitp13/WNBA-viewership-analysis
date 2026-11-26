@@ -90,7 +90,35 @@ A separate same-matchup test looks only at matchups seen both with every superst
 
 ## 4. Results
 
-*Coming soon.*
+The main model explains about 74% of the variation in viewers across the 81 games (R-squared 0.744, adjusted 0.699). Each bar below is the percent change in viewers for one factor, holding everything else constant.
+
+![Main model effects](docs/figures/main_model_effects.png)
+
+### 1. Star power
+
+Stars are the largest and most consistent driver. Each superstar playing adds about 58% to viewers (95% interval +47% to +69%), and each star adds about 23% (+9% to +38%).
+
+The same-matchup test backs this up. When the same two teams meet with every superstar playing and with at least one out, games with a superstar out draw about 43% fewer viewers (95% interval 26% to 56% fewer). That is close to the 37% drop the main model implies for one fewer superstar. The sample is small (5 matchups, 33 games), and 3 of the 5 matchups have only one game with a superstar out.
+
+![Same matchup, with and without a superstar](docs/figures/same_matchup.png)
+
+### 2. Matchup quality
+
+Stronger matchups do not draw more viewers once stars are counted. Each 100 points of combined Elo strength goes with about 10% fewer viewers (p = 0.049), and each 100 points of gap between the teams goes with about 10% fewer (p = 0.017). Both effects are small and point the opposite way from team strength mattering on its own.
+
+### 3. Broadcast context
+
+Network and NFL competition both matter. Compared with ESPN, games on ABC draw about 58% more viewers, CBS about 28% more and ESPN2 about 32% fewer. A game that overlaps an NFL broadcast loses about 46% of its viewers (95% interval 28% to 59% fewer). Playoff games draw about 50% more than regular season games. Prime time (+22%) is not statistically significant.
+
+### 4. Durable growth
+
+Once stars, matchups and broadcast context are accounted for, 2025 games drew about 8% more viewers than 2024, and that difference is not statistically significant (p = 0.254). The Big Data + Panel flag is close to zero (+1.9%), though it is hard to separate from the 2025 playoffs.
+
+### Robustness
+
+The star, NFL, playoff and network effects keep their direction and significance in all four robustness checks (all networks, without loosely sourced games, superstar tier widened to the fan vote top 5, a 2.5 hour NFL window). The 2.5 hour window does not change a single game's NFL overlap flag. The season effect is the one that moves: it rises to +17.6% and becomes significant (p = 0.009) when all networks are included, likely because NBA TV games appear only in 2024. ION (−33.8% vs ESPN) and NBA TV (−76.3%) show up only in the all-networks model and are likely overstated, since their few rated games tend to be their biggest.
+
+Full output: `python analysis/viewership_model.py`.
 
 ## 5. Discussion and Conclusion
 
