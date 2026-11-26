@@ -2,7 +2,9 @@
 
 An analytics engineering and research project that models national WNBA telecast data in dbt and Snowflake to measure what actually brings viewers to a game. Is it the star players such A'ja Wilson & Caitlin Clark or is it the matchup quality? Does the broadcast placement matter? or does current competitative landscape of televised sports a major factor?
 
-**Status:** In progress. Section 2 is complete; later sections will be added as the build moves forward.
+**Headline finding:** Star availability drives national WNBA TV audiences more than anything else measured: each superstar playing adds about 58% to viewers, while an overlapping NFL broadcast cuts them by about 46%.
+
+**Status:** Analysis and write-up complete. Deliverable page in progress.
 
 ---
 
@@ -64,7 +66,7 @@ No public dataset gives per-game WNBA viewership, so the viewership table was bu
 
 ### Pipeline
 
-Raw files load into Snowflake unchanged. dbt cleans them (staging), builds star availability, Elo and NFL overlap (intermediate), and produces one fact table, `fct_telecasts`, with one row per national telecast, plus game, team, network and date dimensions. dbt tests check that every telecast matches exactly one game, that viewer counts are positive and that the Elo model reproduces FiveThirtyEight's ratings. MetricFlow defines the headline metrics (average viewers, coverage, star lift, season growth), and GitHub Actions runs the tests on every push. The regression runs in Python (statsmodels) on the exported fact table.
+Raw files load into Snowflake unchanged. dbt cleans them (staging), builds star availability, Elo and NFL overlap (intermediate), and produces one fact table, `fct_telecasts`, with one row per national telecast, plus game, team, network and date dimensions. dbt tests check that every telecast matches exactly one game, that viewer counts are positive and that the Elo model reproduces FiveThirtyEight's ratings. MetricFlow defines the headline metrics (average viewers, coverage, star lift, season growth). On every push, GitHub Actions checks that the dbt project parses and the metric definitions are valid; a manually triggered job builds every model and runs every test on Snowflake. The regression runs in Python (statsmodels) on the exported fact table.
 
 ### Key decisions
 
@@ -122,11 +124,81 @@ Full output: `python analysis/viewership_model.py`.
 
 ## 5. Discussion and Conclusion
 
-*Coming soon.*
+### Caveats
+
+**The network effect is partly selection.** Networks pick their games, and the biggest ones go to ABC. The model controls for stars, matchup strength and playoffs, but not for everything that makes a game attractive to a network, so the +58% for ABC mixes the network's reach with its choice of game. It should be read as "games on ABC draw more," not "moving a game to ABC adds 58%."
+
+**Coverage leans toward bigger games.** Only 123 of 305 national telecasts have a published audience, and smaller games are the ones that go unreported. Coverage on the four main networks fell from 48 of 54 games in 2024 to 33 of 58 in 2025. Results describe games with published ratings, not every national game.
+
+**2024 to 2025 growth is the weakest result.** The season effect is small and not significant in the main model, but grows and becomes significant when ION and NBA TV are added. Nielsen's mid-2025 switch to Big Data + Panel also falls almost entirely on the 2025 playoffs, so measurement and real growth cannot be fully separated here.
+
+The sample is small (81 games in the main model) and observational, so these are associations measured with controls, not experiments.
+
+### Results
+
+**Stars drive the audience.** This is the strongest finding, and two different methods agree on it: the full model across all games and the same-matchup comparison, where the teams are held fixed. A superstar sitting out costs roughly 40% of a game's audience. That is a real risk for networks and the league, since one player's health moves the numbers that much.
+
+**Team strength adds nothing on top of stars.** The Elo effects are small and negative. The most likely reason is that stars already carry most of what makes a matchup appealing, and strong teams tend to have stars, so once stars are in the model, Elo has little left to explain. This fits [Buraimo and Simmons (2015)](https://doi.org/10.1080/13571516.2015.1010282), who found viewers favored talent over close contests.
+
+**Scheduling is a lever the league controls.** Overlapping an NFL broadcast costs about 46% of viewers, the largest negative effect in the model, and it held in every robustness check. In line with [Pagels (2018)](https://doi.org/10.3233/JSA-170117), avoiding NFL windows in September and October is the clearest change the league and its partners can make without depending on any one player.
+
+**Growth beyond stars is not yet proven.** Raw audiences rose in 2025, but after counting stars, matchups, networks and the playoffs, the leftover growth is small and depends on which networks are included. This data does not show durable baseline growth. It doesn't rule it out either.
+
+### Conclusion
+
+Across 2024 and 2025 national telecasts, WNBA viewership is driven mainly by star availability and broadcast context. Stars move audiences by more than half per superstar, NFL competition cuts them nearly in half, and network placement matters, though partly through game selection. Matchup quality adds nothing once stars are counted, and growth beyond stars is not clear in this data. As the new media deals begin in 2026, the open question is whether the league can build audiences that hold up when its biggest names are off the floor. More seasons and fuller ratings coverage would answer it better than this data can.
 
 ## 6. Deliverable
 
-*Coming soon.*
+An interactive page that lets you explore the 81 main-model telecasts: filter by season, network and whether a superstar played, and see the model's effects next to the raw numbers.
+
+**Live page:** [link coming soon](#)
+
+## How to run it
+
+**Analysis only (no Snowflake needed).** The regression and charts run from the exported fact table in `data/exports/fct_telecasts.csv`.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate          # Windows Git Bash: source .venv/Scripts/activate
+pip install -r requirements.txt
+python analysis/viewership_model.py   # main model, robustness, same-matchup test
+python analysis/charts.py             # rebuilds docs/figures/
+```
+
+`analysis/robustness_raw.py` (fan-vote top 5 and 2.5 hour NFL window checks) also needs the raw files in `data/raw/`, which are kept local.
+
+**Full pipeline.** Needs a Snowflake account.
+
+1. Run `snowflake/setup.sql` to create the role, warehouse, database and dbt service user.
+2. Add a `wnba_dbt` profile to `~/.dbt/profiles.yml` with key-pair login, and set `SNOWFLAKE_KEY_PASSPHRASE`.
+3. Put the raw files in `data/raw/` (wehoop schedule and player box scores by season, FiveThirtyEight `wnba_elo.csv`, nflverse games). Sources are linked in Methodology.
+4. `python ingestion/load_raw.py` loads them into `WNBA.RAW`.
+5. From `wnba_dbt/`: `dbt deps`, then `dbt build` (seeds, models and every test).
+6. Export `fct_telecasts` from Snowflake to `data/exports/fct_telecasts.csv`, then run the analysis above.
+
+## Repo structure
+
+```
+├── analysis/            regression, robustness checks, charts
+├── data/exports/        fct_telecasts.csv (input to the analysis)
+├── docs/
+│   ├── decisions.md     every modeling decision, with sources
+│   ├── data_dictionary.md
+│   └── figures/         README charts
+├── ingestion/           load_raw.py: raw files into Snowflake
+├── snowflake/           setup.sql: role, warehouse, database, user
+├── wnba_dbt/
+│   ├── seeds/           telecasts.csv (hand-built viewership), team_map, star_tiers
+│   ├── models/
+│   │   ├── staging/       clean and standardize each source
+│   │   ├── intermediate/  Elo, star availability, NFL overlap
+│   │   ├── marts/         fct_telecasts + game, team, network, date dimensions
+│   │   └── semantic/      MetricFlow metrics
+│   └── tests/           custom data tests (Elo backtest, star games, NFL overlap)
+└── .github/workflows/   dbt CI
+```
+
 
 ## References
 
