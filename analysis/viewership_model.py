@@ -8,7 +8,9 @@ without Snowflake. Run from the repo root:
 
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
+import statsmodels.formula.api as smf
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FCT_PATH = REPO_ROOT / "data" / "exports" / "fct_telecasts.csv"
@@ -50,5 +52,53 @@ def check(df: pd.DataFrame) -> None:
     print(main["viewers"].agg(["min", "median", "max"]).astype(int).to_string())
 
 
+def add_model_columns(df: pd.DataFrame) -> pd.DataFrame:
+    """Add the transformed columns the regression uses."""
+    df = df.copy()
+    df["log_viewers"] = np.log(df["viewers"])
+    df["big_data_panel"] = (df["measurement"] == "big_data_panel").astype(int)
+    # Prime time = tip-off 7 pm ET or later. Every weekday game in the main
+    # model is prime time, so a separate weekend flag would repeat this one.
+    df["prime_time"] = (df["start_hour_et"] >= 19).astype(int)
+    # Elo in 100-point units; strength centered on the league average (1500).
+    df["elo_strength_100"] = (df["elo_strength"] - 1500) / 100
+    df["elo_gap_100"] = df["elo_gap"] / 100
+    return df
+
+
+FORMULA = (
+    "log_viewers ~ C(season) + big_data_panel"
+    " + superstars_available + stars_available"
+    " + elo_strength_100 + elo_gap_100"
+    ' + C(network, Treatment("ESPN")) + prime_time'
+    " + has_nfl_overlap + is_playoff"
+)
+
+
+def fit(df: pd.DataFrame):
+    """OLS on log(viewers) with robust (HC1) standard errors."""
+    return smf.ols(FORMULA, data=df).fit(cov_type="HC1")
+
+
+def effects_table(result) -> pd.DataFrame:
+    """Coefficients as percent change in viewers, with 95% intervals."""
+    ci = result.conf_int()
+    table = pd.DataFrame({
+        "pct_change": (np.exp(result.params) - 1) * 100,
+        "ci_low": (np.exp(ci[0]) - 1) * 100,
+        "ci_high": (np.exp(ci[1]) - 1) * 100,
+        "p_value": result.pvalues,
+    }).drop(index="Intercept")
+    return table.round({"pct_change": 1, "ci_low": 1, "ci_high": 1, "p_value": 3})
+
+
 if __name__ == "__main__":
-    check(load_telecasts())
+    telecasts = load_telecasts()
+    check(telecasts)
+
+    main = add_model_columns(rated(telecasts, MAIN_NETWORKS))
+    result = fit(main)
+    print("\n=== Main model: ABC, CBS, ESPN, ESPN2 ===")
+    print(f"Rows: {int(result.nobs)}  R-squared: {result.rsquared:.3f}"
+          f"  Adjusted: {result.rsquared_adj:.3f}")
+    print(effects_table(result).to_string())
