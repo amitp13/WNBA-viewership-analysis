@@ -18,6 +18,10 @@ FCT_PATH = REPO_ROOT / "data" / "exports" / "fct_telecasts.csv"
 # Main model networks (docs/decisions.md, Analysis scope).
 MAIN_NETWORKS = ["ABC", "CBS", "ESPN", "ESPN2"]
 
+# Rule 10 rows (docs/decisions.md, Viewership table rules): looser sources,
+# identified by the origin written in the notes column.
+RULE_10_NOTES = ["reporter", "analyst", "unattributed", "source not named"]
+
 
 def load_telecasts() -> pd.DataFrame:
     """Load fct_telecasts with lowercase column names and proper types."""
@@ -34,6 +38,12 @@ def rated(df: pd.DataFrame, networks: list[str] | None = None) -> pd.DataFrame:
     if networks is not None:
         out = out[out["network"].isin(networks)]
     return out.copy()
+
+
+def is_rule_10(df: pd.DataFrame) -> pd.Series:
+    """True for rows whose viewer number came from a rule 10 source."""
+    pattern = "|".join(RULE_10_NOTES)
+    return df["notes"].fillna("").str.contains(pattern, case=False)
 
 
 def check(df: pd.DataFrame) -> None:
@@ -75,9 +85,9 @@ FORMULA = (
 )
 
 
-def fit(df: pd.DataFrame):
+def fit(df: pd.DataFrame, formula: str = FORMULA):
     """OLS on log(viewers) with robust (HC1) standard errors."""
-    return smf.ols(FORMULA, data=df).fit(cov_type="HC1")
+    return smf.ols(formula, data=df).fit(cov_type="HC1")
 
 
 def effects_table(result) -> pd.DataFrame:
@@ -92,6 +102,16 @@ def effects_table(result) -> pd.DataFrame:
     return table.round({"pct_change": 1, "ci_low": 1, "ci_high": 1, "p_value": 3})
 
 
+def compare(runs: dict) -> pd.DataFrame:
+    """Side by side: percent change in viewers (p-value) for each run."""
+    return pd.DataFrame({
+        name: effects_table(r).apply(
+            lambda row: f"{row['pct_change']:.1f} ({row['p_value']:.3f})",
+            axis=1)
+        for name, r in runs.items()
+    }).fillna("")
+
+
 if __name__ == "__main__":
     telecasts = load_telecasts()
     check(telecasts)
@@ -102,3 +122,17 @@ if __name__ == "__main__":
     print(f"Rows: {int(result.nobs)}  R-squared: {result.rsquared:.3f}"
           f"  Adjusted: {result.rsquared_adj:.3f}")
     print(effects_table(result).to_string())
+
+    # Robustness 1: all networks. ION and NBA TV enter; ESPN stays the baseline.
+    all_networks = add_model_columns(rated(telecasts))
+    # Robustness 2: main model without rule 10 rows.
+    no_rule_10 = main[~is_rule_10(main)]
+
+    runs = {
+        "main": result,
+        "all_networks": fit(all_networks),
+        "no_rule_10": fit(no_rule_10),
+    }
+    print("\n=== Robustness: percent change in viewers (p-value) ===")
+    print("Rows: " + ", ".join(f"{k} {int(r.nobs)}" for k, r in runs.items()))
+    print(compare(runs).to_string())
