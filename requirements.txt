@@ -4,3 +4,5 @@ snowflake-connector-python[pandas]==4.8.0
 pandas==2.3.3
 pyarrow==26.0.0
 dbt-metricflow[dbt-snowflake]==0.16.0
+statsmodels==0.15.0
+matplotlib==3.11.2
